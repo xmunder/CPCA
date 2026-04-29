@@ -1,0 +1,47 @@
+program minimun;
+const
+	N = 4; { cantidad de elementos del vector }
+type
+	Tvector = array[1..N] of integer;
+
+{ Se define la computación }
+process type Tminimum(var v: Tvector; inicio, fin: integer; var min: integer);
+var
+	i: integer;
+begin
+	min := v[inicio];
+	for i := inicio + 1 to fin do
+		if v[i] < min then
+			min := v[i];
+end;
+
+var
+	vector: Tvector;
+	process1, process2: Tminimum;
+	min1, min2, min: integer;
+
+procedure readData(var v: Tvector);
+var
+	i: integer;
+begin
+	for i := 1 to N do
+		readln(v[i]);
+end;
+
+procedure minGlobal(n1, n2: integer; var min: integer);
+begin
+	if min1 < min2 then
+		min := min1
+	else
+		min := min2;
+end;
+
+begin
+	readData(vector);
+	cobegin
+		process1(vector, 1, N div 2, min1);
+		process2(vector, N div 2 + 1, N, min2)
+	coend;
+	minGlobal(min1, min2, min);
+	writeln('El mínimo global es: ', min);
+end.

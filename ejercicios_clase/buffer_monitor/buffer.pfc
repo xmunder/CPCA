@@ -1,0 +1,66 @@
+program MBufffer;
+
+monitor Buffer;
+
+export put, get;
+
+const
+	N = 10;
+
+type 
+	Tbuffer = array[1..N] of integer;
+var
+	buffer: Tbuffer;
+	inidx, outidx: integer;
+	notempty, notfull: condition;
+
+procedure put(x: integer);
+begin
+	if ((inidx + 1) mod N) + 1 = outidx then delay(notfull);
+	buffer[inidx] := x;
+	inidx := ((inidx + 1) mod N) + 1;
+	if not empty(notempty) then resume(notempty);
+end;
+
+procedure get(var x: integer);
+begin
+	if inidx = outidx then delay(notempty);
+	x := buffer[outidx];
+	outidx := ((outidx + 1) mod N) + 1;
+	if not empty(notfull) then resume(notfull);
+end;
+
+begin
+	inidx := 1;
+	outidx := 1;
+end;
+
+
+
+
+process type Pproducer;
+var
+	i: integer;
+begin
+	for i := 1 to 100 do
+		Buffer.put(i);
+end;
+
+process type Pconsumer;
+var
+	i: integer;
+begin
+	for i := 1 to 100 do
+		Buffer.get(i);
+end;
+
+var 
+	producer: Pproducer;
+	consumer: Pconsumer;
+
+begin
+	cobegin
+		producer;
+		consumer;
+	coend;
+end.

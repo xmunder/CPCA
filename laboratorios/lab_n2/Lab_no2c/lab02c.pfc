@@ -1,0 +1,108 @@
+program lab02c;
+
+const
+	MAXN = 2000; { límite máximo de elementos }
+	MAXM = 200;  { límite máximo de procesos }
+type
+	Tvector = array[1..MAXN] of real;
+	Tresult = array[1..MAXM] of real;
+
+	{ Definición de mi computación }
+	process type Tsort(var v: Tvector; inicio, fin: integer);
+	var
+		i: integer;
+		temp: real;
+		hayIntercambio: boolean;
+	begin
+		repeat
+			hayIntercambio := false;
+			for i := inicio to fin - 1 do
+			begin
+				if v[i] > v[i + 1] then
+				begin
+					temp := v[i];
+					v[i] := v[i + 1];
+					v[i + 1] := temp;
+					hayIntercambio := true;
+				end;
+			end;	
+		until not hayIntercambio;
+
+	end;
+
+type Tprocess = array[1..MaxM] of Tsort;
+
+procedure merge(var v: Tvector; inicio1, fin1, inicio2, fin2: integer);
+var
+	i, j, k: integer;
+	temp: Tvector;
+begin
+	i := inicio1;
+	j := inicio2;
+	k := inicio1;
+
+	while (i <= fin1) and (j <= fin2) do
+	begin
+      if v[i] <= v[j] then
+      begin
+				temp[k] := v[i];
+				i := i + 1;
+      end
+      else
+      begin
+				temp[k] := v[j];
+				j := j + 1;
+			end;
+		k := k + 1;
+	end;
+
+	while i <= fin1 do
+	begin
+		temp[k] := v[i];
+		i := i + 1;
+		k := k + 1;
+	end;
+
+	while j <= fin2 do
+	begin
+		temp[k] := v[j];
+		j := j + 1;
+		k := k + 1;
+  end;
+
+  for i := inicio1 to fin2 do
+		v[i] := temp[i];
+end;
+
+procedure readData(var v: Tvector; n: integer);
+var
+	i: integer;
+begin
+	for i := 1 to n do
+		readln(v[i]);
+end;
+
+var
+	i, j, nValue, mValue: integer;
+	vector: Tvector;
+	processes: Tprocess;
+	resultado: Tresult;
+
+begin
+	readln(nValue);
+	readln(mValue);
+	writeln('DEBUG: N = ', nValue, ', M = ', mValue); 
+	readData(vector, nValue);
+	cobegin
+		for i := 1 to mValue do
+			processes[i](vector, (i - 1) * (nValue div mValue) + 1, i * (nValue div mValue));
+	coend;
+
+for i := 2 to mValue do
+begin
+	merge(vector, 1, (i - 1) * (nValue div mValue), (i - 1) * (nValue div mValue) + 1, i * (nValue div mValue));
+end;
+
+for i := 1 to nValue do
+	writeln(vector[i]);
+end.

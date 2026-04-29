@@ -1,0 +1,78 @@
+program pasoDeMensajes;
+	const
+		N = 2000; {Numero de procesos}
+		M = 198;
+	type
+		Tvector = array[1..N] of integer;
+		Tchannel = channel of integer;
+		Tchannels = array[1..M] of Tchannel;
+
+	{ Computacioon de que se encarga de leer los datos y enviarlos a los procesos por medio de canales}
+	process type TPdata(var vector: Tvector; var inc: Tchannel; var outc: Tchannels; ndata, nprocess: integer);
+		var i, minmiun: integer;
+		begin 
+			for i := 1 to ndata do
+				begin
+					readln(vector[i]);
+					outc[(i mod nprocess) + 1] ! vector[i];
+				end;
+				inc ? minmiun;
+				writeln('El minimo es: ', minmiun);
+		end;
+
+	{ Proceso que se encarga de calcular el minimo de los datos}
+	process type TPminimav(var inc, outc: Tchannel; ndata: integer);
+	var
+		i, minimun, data: integer;
+	begin
+	  inc ? minimun;
+		for i := 2 to ndata do
+		begin
+			inc ? data;
+			if data < minimun then
+			begin
+				minimun := data;
+			end;
+		end;
+		outc ! minimun;
+	end;
+
+	{ Proceso que se encarga de calcular el minimo de los minimos recibidos de cada canal }
+	process type TPminimum(var inc: Tchannels; var outc: Tchannel; nprocess: integer);
+	var
+		i, minimun, data: integer;
+	begin
+	  inc[1] ? minimun;
+		for i := 2 to nprocess do
+		begin
+			inc[i] ? data;
+			if data < minimun then
+			begin
+				minimun := data;
+			end;
+		end;
+		outc ! minimun;
+	end;
+		
+	type 
+		Tminimav = array[1..M] of TPminimav;
+		
+	var 
+		datac, minimavc: Tchannels;
+		minimumc: Tchannel;
+		vector: Tvector;
+		data: TPdata;
+		minimav: Tminimav;
+		minimun: TPminimum;
+		i, ndata, nprocess: integer;
+
+		begin
+			readln(ndata);
+			readln(nprocess);
+			cobegin 
+				data(vector, minimumc, datac, ndata, nprocess);
+				for i := 1 to nprocess do
+					minimav[i](datac[i], minimavc[i], ndata div nprocess);
+				minimun(minimavc, minimumc, nprocess);
+			coend
+end.

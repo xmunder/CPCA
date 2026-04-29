@@ -1,0 +1,677 @@
+program criptofc;
+
+const
+  MAXLARGO = 12;    { Tope de longitud para cada palabra de entrada }
+  MAXLETRA = 10;    { Tope de letras distintas: solo existen digitos 0..9 }
+  MAXEXPL = 198;    { Tope de exploradores que se crean en cobegin }
+  SINTRABA = 32000;  { Valor centinela: significa "sin trabajo/solucion aun".
+                        Se usa porque debe ser mayor que cualquier jobId real y,
+                        al mismo tiempo, menor que el maximo integer de Pascal-FC
+                        (32767 en este runtime). }
+
+type
+  TPalabr = array[1..MAXLARGO] of char;
+  TMapaLt = array[1..26] of integer;
+  TColmn = array[1..MAXLARGO] of integer;
+  TLiders = array[1..MAXLETRA] of boolean;
+  TAsigna = array[1..MAXLETRA] of integer;
+  TDigits = array[0..9] of boolean;
+
+  TCanalU = channel of integer;
+  TCanales = array[1..MAXEXPL] of TCanalU;
+
+{ ===== INICIO PROCESS PCoord ===== }
+{ Coordinador:
+  lee entrada, valida, prepara estructuras y habilita el arranque de los demas procesos. }
+process type PCoord(var cantExpl: integer;
+										var palabra1, palabra2, palabraR: TPalabr;
+										var largo1, largo2, largoRes: integer;
+										var mapLetra: TMapaLt;
+										var cantLetr: integer;
+										var esLider: TLiders;
+										var colSuma1, colSuma2, colResul: TColmn;
+										var nivelPart, prefijo1, prefijo2, maxColum, letraFix, digFijo: integer;
+										var esValido: boolean;
+										var detenerT: integer;
+										var canalesIni: TCanales;
+										var canalIniCol: TCanalU);
+var
+  indice: integer;
+
+  { Limpia estructuras base antes de leer el problema. }
+  procedure limpiarEstructuras;
+  var
+    i: integer;
+  begin
+    for i := 1 to 26 do
+      mapLetra[i] := 0;
+    for i := 1 to MAXLARGO do
+    begin
+      colSuma1[i] := 0;
+      colSuma2[i] := 0;
+      colResul[i] := 0;
+    end;
+    for i := 1 to MAXLETRA do
+      esLider[i] := false;
+  end;
+
+  { Convierte una letra minuscula a mayuscula; el resto lo deja igual. }
+  function normalizarMayuscula(caracter: char): char;
+  begin
+    if (caracter >= 'a') and (caracter <= 'z') then
+      normalizarMayuscula := chr(ord(caracter) - ord('a') + ord('A'))
+    else
+      normalizarMayuscula := caracter;
+  end;
+
+  { Lee una linea y conserva solo letras A..Z en el arreglo palabra. }
+  procedure leerPalabra(var palabra: TPalabr; var largo: integer);
+  var
+    caracter: char;
+  begin
+    largo := 0;
+    while not eoln do
+    begin
+      read(caracter);
+      caracter := normalizarMayuscula(caracter);
+      if (caracter >= 'A') and (caracter <= 'Z') then
+        if largo < MAXLARGO then
+        begin
+          largo := largo + 1;
+          palabra[largo] := caracter;
+        end;
+    end;
+    readln;
+  end;
+
+  { Verifica limites basicos de entrada antes de armar el mapa. }
+  function validaEntradaInicial: boolean;
+  begin
+    validaEntradaInicial := true;
+    if (cantExpl < 1) or (cantExpl > MAXEXPL) then
+      validaEntradaInicial := false;
+    if (largo1 < 1) or (largo2 < 1) or (largoRes < 1) then
+      validaEntradaInicial := false;
+    if (largo1 > MAXLARGO) or (largo2 > MAXLARGO) or (largoRes > MAXLARGO) then
+      validaEntradaInicial := false;
+  end;
+
+  { Registra letras nuevas de una palabra y detecta desborde de 10 letras. }
+  procedure registrarLetrasPalabra(var palabra: TPalabr; largo: integer; var desborde: boolean);
+  var
+    i, posicion: integer;
+  begin
+    for i := 1 to largo do
+    begin
+      posicion := ord(palabra[i]) - ord('A') + 1;
+      if mapLetra[posicion] = 0 then
+      begin
+        if cantLetr < MAXLETRA then
+        begin
+          cantLetr := cantLetr + 1;
+          mapLetra[posicion] := cantLetr;
+        end
+        else
+          desborde := true;
+      end;
+    end;
+  end;
+
+  { Construye el mapa letra->indice a partir de las tres palabras. }
+  procedure construirMapaLetras;
+  var
+    desborde: boolean;
+  begin
+    cantLetr := 0;
+    desborde := false;
+    registrarLetrasPalabra(palabra1, largo1, desborde);
+    registrarLetrasPalabra(palabra2, largo2, desborde);
+    registrarLetrasPalabra(palabraR, largoRes, desborde);
+    if desborde then
+      esValido := false;
+  end;
+
+  { Comprueba que el resultado tenga longitud consistente con la suma. }
+  function longitudResultadoValida: boolean;
+  var
+    maxSuma: integer;
+  begin
+    maxSuma := largo1;
+    if largo2 > maxSuma then
+      maxSuma := largo2;
+    longitudResultadoValida := (largoRes >= maxSuma) and (largoRes <= maxSuma + 1);
+  end;
+
+  { Marca las letras que no pueden tomar el digito 0. }
+  procedure marcarLetrasLider;
+  var
+    indiceLetra: integer;
+  begin
+    indiceLetra := mapLetra[ord(palabra1[1]) - ord('A') + 1];
+    if indiceLetra > 0 then
+      esLider[indiceLetra] := true;
+    indiceLetra := mapLetra[ord(palabra2[1]) - ord('A') + 1];
+    if indiceLetra > 0 then
+      esLider[indiceLetra] := true;
+    indiceLetra := mapLetra[ord(palabraR[1]) - ord('A') + 1];
+    if indiceLetra > 0 then
+      esLider[indiceLetra] := true;
+  end;
+
+  { Carga una palabra por columnas, de derecha a izquierda. }
+  procedure cargarColumnaInvertida(var palabra: TPalabr; largo: integer; var columnas: TColmn);
+  var
+    i, posicion: integer;
+  begin
+    for i := 1 to largo do
+    begin
+      posicion := ord(palabra[largo - i + 1]) - ord('A') + 1;
+      columnas[i] := mapLetra[posicion];
+    end;
+  end;
+
+  { Si hay acarreo extra final, fija la letra lider del resultado en 1. }
+  procedure definirLetraFija;
+  var
+    maxSuma: integer;
+  begin
+    letraFix := 0;
+    digFijo := 0;
+    maxSuma := largo1;
+    if largo2 > maxSuma then
+      maxSuma := largo2;
+    if largoRes = maxSuma + 1 then
+    begin
+      letraFix := mapLetra[ord(palabraR[1]) - ord('A') + 1];
+      digFijo := 1;
+    end;
+  end;
+
+  { Define uno o dos prefijos para particionar el espacio de busqueda. }
+  procedure definirPrefijos;
+  var
+    i: integer;
+  begin
+    prefijo1 := 0;
+    prefijo2 := 0;
+    for i := 1 to cantLetr do
+      if i <> letraFix then
+      begin
+        if prefijo1 = 0 then
+          prefijo1 := i
+        else
+          if prefijo2 = 0 then
+            prefijo2 := i;
+      end;
+    nivelPart := 0;
+    if prefijo1 > 0 then
+      nivelPart := 1;
+    if prefijo2 > 0 then
+      nivelPart := 2;
+  end;
+
+  { Deja listas las estructuras que usa el backtracking de exploracion. }
+  procedure prepararDatosBusqueda;
+  begin
+    marcarLetrasLider;
+    cargarColumnaInvertida(palabra1, largo1, colSuma1);
+    cargarColumnaInvertida(palabra2, largo2, colSuma2);
+    cargarColumnaInvertida(palabraR, largoRes, colResul);
+    definirLetraFija;
+    definirPrefijos;
+    maxColum := largoRes;
+    if largo1 > maxColum then
+      maxColum := largo1;
+    if largo2 > maxColum then
+      maxColum := largo2;
+    detenerT := 0;
+  end;
+
+  { Habilita o bloquea arranque de procesos segun la validez de entrada. }
+  procedure enviarSenialArranque;
+  begin
+    if esValido then
+    begin
+      canalIniCol ! 1;
+      for indice := 1 to MAXEXPL do
+        if indice <= cantExpl then
+          canalesIni[indice] ! 1
+        else
+          canalesIni[indice] ! 0;
+    end
+    else
+    begin
+      canalIniCol ! 0;
+      for indice := 1 to MAXEXPL do
+        canalesIni[indice] ! 0;
+    end;
+  end;
+begin
+  limpiarEstructuras;
+  readln(cantExpl);
+  leerPalabra(palabra1, largo1);
+  leerPalabra(palabra2, largo2);
+  leerPalabra(palabraR, largoRes);
+
+  esValido := validaEntradaInicial;
+  if esValido then
+  begin
+    construirMapaLetras;
+    if esValido then
+      if not longitudResultadoValida then
+        esValido := false;
+    if esValido then
+      prepararDatosBusqueda;
+  end;
+
+  enviarSenialArranque;
+end; { ===== FIN PROCESS PCoord ===== }
+
+{ ===== INICIO PROCESS PExplor ===== }
+{ Explorador:
+  1) toma una particion de prefijos (prefijo1/prefijo2),
+  2) explora con backtracking por columnas,
+  3) reporta si encontro solucion. }
+process type PExplor(numExplor: integer;
+										var cantExpl, nivelPart, prefijo1, prefijo2, maxColum, letraFix, digFijo: integer;
+										var esLider: TLiders;
+										var colSuma1, colSuma2, colResul: TColmn;
+										var detenerT: integer;
+										var canalIni: TCanalU;
+										var canalOut: TCanalU);
+var
+  asignacion, mejorAsi: TAsigna;
+  digUsado: TDigits;
+  indice, digPref1, digPref2, numTrabaj, mejorJob, inicioExpl: integer;
+  encontro, haySoluc: boolean;
+
+  { Intenta asignar un digito a una letra respetando restricciones. }
+  function intentaAs(letra, dig: integer; var seAsig: boolean): boolean;
+  begin
+    seAsig := false;
+    if letra = 0 then
+      intentaAs := true
+    else
+      if asignacion[letra] <> -1 then
+        intentaAs := (asignacion[letra] = dig)
+      else
+      begin
+        if digUsado[dig] then
+          intentaAs := false
+        else
+          if (dig = 0) and esLider[letra] then
+            intentaAs := false
+          else
+          begin
+            asignacion[letra] := dig;
+            digUsado[dig] := true;
+            seAsig := true;
+            intentaAs := true;
+          end;
+      end;
+  end;
+
+  { Revierte una asignacion temporal cuando se hace backtracking. }
+  procedure deshacerAs(letra, dig: integer; seAsig: boolean);
+  begin
+    if seAsig then
+    begin
+      asignacion[letra] := -1;
+      digUsado[dig] := false;
+    end;
+  end;
+
+  { Define el rango de digitos a probar para una letra en la columna. }
+  procedure rangoDigitos(letra: integer; var inicioDig, topeDig: integer);
+  begin
+    if letra = 0 then
+    begin
+      inicioDig := 0;
+      topeDig := 0;
+    end
+    else
+      if asignacion[letra] <> -1 then
+      begin
+        inicioDig := asignacion[letra];
+        topeDig := asignacion[letra];
+      end
+      else
+      begin
+        inicioDig := 0;
+        topeDig := 9;
+      end;
+  end;
+
+  { Determina si un trabajo particionado pertenece a este explorador. }
+  function trabajoDelExplorador(job: integer): boolean;
+  begin
+    trabajoDelExplorador := ((job - 1) mod cantExpl) = (numExplor - 1);
+  end;
+
+  { Copia la asignacion actual como candidata valida encontrada. }
+  procedure guardarMejorAsignacion;
+  begin
+    for indice := 1 to MAXLETRA do
+      mejorAsi[indice] := asignacion[indice];
+  end;
+
+  { Registra la solucion encontrada y activa parada temprana global. }
+  procedure registrarHallazgo(job: integer);
+  begin
+    encontro := true;
+    mejorJob := job;
+    detenerT := 1;
+  end;
+
+  { Backtracking por columnas: prueba, valida y poda ramas inviables. }
+  function buscaSol(indiceCol, acarreoEn: integer): boolean;
+  var
+    letSum1, letSum2, letResul: integer;
+    topeSum1, topeSum2: integer;
+    digSum1, digSum2, digResul, sumaColu, acarreoSa: integer;
+    asignoS1, asignoS2, asignoRs: boolean;
+    ramaValida: boolean;
+  begin
+    if detenerT = 1 then
+      buscaSol := false
+    else
+      if indiceCol > maxColum then
+      begin
+        if acarreoEn = 0 then
+        begin
+          guardarMejorAsignacion;
+          buscaSol := true;
+        end
+        else
+          buscaSol := false;
+      end
+      else
+      begin
+        letSum1 := colSuma1[indiceCol];
+        letSum2 := colSuma2[indiceCol];
+        letResul := colResul[indiceCol];
+        rangoDigitos(letSum1, digSum1, topeSum1);
+        ramaValida := false;
+
+        while (digSum1 <= topeSum1) and (not ramaValida) and (detenerT = 0) do
+        begin
+          asignoS1 := false;
+          if intentaAs(letSum1, digSum1, asignoS1) then
+          begin
+            rangoDigitos(letSum2, digSum2, topeSum2);
+            while (digSum2 <= topeSum2) and (not ramaValida) and (detenerT = 0) do
+            begin
+              asignoS2 := false;
+              if intentaAs(letSum2, digSum2, asignoS2) then
+              begin
+                sumaColu := digSum1 + digSum2 + acarreoEn;
+                digResul := sumaColu mod 10;
+                acarreoSa := sumaColu div 10;
+                if letResul = 0 then
+                begin
+                  if digResul = 0 then
+                    ramaValida := buscaSol(indiceCol + 1, acarreoSa);
+                end
+                else
+                begin
+                  asignoRs := false;
+                  if intentaAs(letResul, digResul, asignoRs) then
+                  begin
+                    ramaValida := buscaSol(indiceCol + 1, acarreoSa);
+                    deshacerAs(letResul, digResul, asignoRs);
+                  end;
+                end;
+              end;
+              deshacerAs(letSum2, digSum2, asignoS2);
+              digSum2 := digSum2 + 1;
+            end;
+          end;
+          deshacerAs(letSum1, digSum1, asignoS1);
+          digSum1 := digSum1 + 1;
+        end;
+        buscaSol := ramaValida;
+      end;
+  end;
+
+  { Inicializa estructuras locales del explorador antes de buscar. }
+  procedure inicializarEstado;
+  begin
+    for indice := 1 to MAXLETRA do
+    begin
+      asignacion[indice] := -1;
+      mejorAsi[indice] := -1;
+    end;
+    for indice := 0 to 9 do
+      digUsado[indice] := false;
+    if letraFix > 0 then
+    begin
+      asignacion[letraFix] := digFijo;
+      digUsado[digFijo] := true;
+    end;
+    encontro := false;
+    numTrabaj := 0;
+    mejorJob := SINTRABA;
+  end;
+
+  { Verifica si un digito puede usarse como prefijo de particion. }
+  function prefijoValido(letra, dig: integer): boolean;
+  begin
+    prefijoValido := ((not esLider[letra]) or (dig <> 0)) and (not digUsado[dig]);
+  end;
+
+  { Ejecuta busqueda para el trabajo actual si le corresponde al explorador. }
+  procedure evaluarTrabajoActual;
+  begin
+    if trabajoDelExplorador(numTrabaj) then
+    begin
+      haySoluc := buscaSol(1, 0);
+      if haySoluc then
+        registrarHallazgo(numTrabaj);
+    end;
+  end;
+
+  { Caso base: no hay prefijos, solo existe un trabajo completo. }
+  procedure exploraSinPrefijo;
+  begin
+    numTrabaj := 1;
+    evaluarTrabajoActual;
+  end;
+
+  { Genera trabajos variando el segundo prefijo y evalua cada uno. }
+  procedure exploraDosPrefijos;
+  begin
+    digPref2 := 0;
+    while (digPref2 <= 9) and (not encontro) and (detenerT = 0) do
+    begin
+      if prefijoValido(prefijo2, digPref2) then
+      begin
+        asignacion[prefijo2] := digPref2;
+        digUsado[digPref2] := true;
+        numTrabaj := numTrabaj + 1;
+        evaluarTrabajoActual;
+        asignacion[prefijo2] := -1;
+        digUsado[digPref2] := false;
+      end;
+      digPref2 := digPref2 + 1;
+    end;
+  end;
+
+  { Genera trabajos variando el primer prefijo y delega el segundo. }
+  procedure exploraPrimerPrefijo;
+  begin
+    digPref1 := 0;
+    while (digPref1 <= 9) and (not encontro) and (detenerT = 0) do
+    begin
+      if prefijoValido(prefijo1, digPref1) then
+      begin
+        asignacion[prefijo1] := digPref1;
+        digUsado[digPref1] := true;
+        if nivelPart = 1 then
+        begin
+          numTrabaj := numTrabaj + 1;
+          evaluarTrabajoActual;
+        end
+        else
+          exploraDosPrefijos;
+        asignacion[prefijo1] := -1;
+        digUsado[digPref1] := false;
+      end;
+      digPref1 := digPref1 + 1;
+    end;
+  end;
+
+  { Selecciona estrategia de particion segun nivelPart (0,1,2). }
+  procedure ejecutarParticion;
+  begin
+    if nivelPart = 0 then
+      exploraSinPrefijo
+    else
+      exploraPrimerPrefijo;
+  end;
+
+  { Envia al colector el resultado local (solucion o no solucion). }
+  procedure enviarResultado;
+  begin
+    if encontro then
+      canalOut ! 1
+    else
+      canalOut ! 0;
+    canalOut ! mejorJob;
+    for indice := 1 to MAXLETRA do
+      canalOut ! mejorAsi[indice];
+  end;
+begin
+  canalIni ? inicioExpl;
+  if inicioExpl = 1 then
+  begin
+    inicializarEstado;
+    ejecutarParticion;
+    enviarResultado;
+  end;
+end;
+{ ===== FIN PROCESS PExplor ===== }
+
+{ ===== INICIO PROCESS PColect ===== }
+{ Colector:
+  recibe un resultado por canal punto a punto y conserva el mejor job. }
+process type PColect(var cantExpl: integer;
+										var canalIni: TCanalU;
+										var canalesIn: TCanales;
+										var encontro: integer;
+										var mejorJob: integer;
+										var mejorAsi: TAsigna);
+var
+  indice, indice2, banderaResultado, idTrabajo, inicioColector: integer;
+  asignacionTemporal: TAsigna;
+begin
+  canalIni ? inicioColector;
+  if inicioColector = 1 then
+  begin
+    { Lee exactamente un reporte por explorador activo. }
+    encontro := 0;
+    mejorJob := SINTRABA;
+    for indice := 1 to MAXLETRA do
+    begin
+      mejorAsi[indice] := -1;
+      asignacionTemporal[indice] := -1;
+    end;
+
+    for indice := 1 to cantExpl do
+    begin
+      canalesIn[indice] ? banderaResultado;
+      canalesIn[indice] ? idTrabajo;
+      for indice2 := 1 to MAXLETRA do
+        canalesIn[indice] ? asignacionTemporal[indice2];
+
+      if banderaResultado = 1 then
+        if (encontro = 0) or (idTrabajo < mejorJob) then
+        begin
+          encontro := 1;
+          mejorJob := idTrabajo;
+          for indice2 := 1 to MAXLETRA do
+            mejorAsi[indice2] := asignacionTemporal[indice2];
+        end;
+    end;
+  end
+  else
+  begin
+    encontro := 0;
+    mejorJob := SINTRABA;
+  end;
+end; 
+{ ===== FIN PROCESS PColect ===== }
+
+type
+  TVecExp = array[1..MAXEXPL] of PExplor;
+
+var
+  palabra1, palabra2, palabraR: TPalabr;
+  largo1, largo2, largoRes: integer;
+  mapLetra: TMapaLt;
+  cantLetr: integer;
+  esLider: TLiders;
+  colSuma1, colSuma2, colResul: TColmn;
+  cantExpl: integer;
+  nivelPart, prefijo1, prefijo2, maxColum, letraFix, digFijo: integer;
+  esValido: boolean;
+  indice, posicion: integer;
+
+  canalesIni: TCanales;
+  canalIniCol: TCanalU;
+  canalesRe: TCanales;
+  explora: TVecExp;
+  colector: PColect;
+  coordina: PCoord;
+  detenerT: integer;
+  encontro, mejorJob: integer;
+  mejorAsi: TAsigna;
+
+{ ===== INICIO PROGRAMA PRINCIPAL ===== }
+begin
+  cobegin
+    coordina(cantExpl, palabra1, palabra2, palabraR, largo1, largo2, largoRes,
+            mapLetra, cantLetr, esLider, colSuma1, colSuma2, colResul,
+            nivelPart, prefijo1, prefijo2, maxColum, letraFix, digFijo,
+            esValido, detenerT, canalesIni, canalIniCol);
+    for indice := 1 to MAXEXPL do
+      explora[indice](indice, cantExpl, nivelPart, prefijo1, prefijo2, maxColum,
+              letraFix, digFijo, esLider, colSuma1, colSuma2, colResul,
+              detenerT, canalesIni[indice], canalesRe[indice]);
+    colector(cantExpl, canalIniCol, canalesRe, encontro, mejorJob, mejorAsi);
+  coend;
+
+  { Salida final: la hace el programa principal con el estado global ya consolidado. }
+  if (not esValido) or (encontro = 0) then
+    writeln('SIN SOLUCION')
+  else
+  begin
+    writeln('SOLUCION ENCONTRADA');
+    writeln('MAPEO LETRA-DIGITO:');
+    for posicion := 1 to 26 do
+      if mapLetra[posicion] > 0 then
+        writeln(chr(ord('A') + posicion - 1), ' = ', mejorAsi[mapLetra[posicion]]);
+
+    writeln('SUMANDO1:');
+    for indice := 1 to largo1 do
+    begin
+      posicion := ord(palabra1[indice]) - ord('A') + 1;
+      write(mejorAsi[mapLetra[posicion]]);
+    end;
+    writeln;
+    writeln('SUMANDO2:');
+    for indice := 1 to largo2 do
+    begin
+      posicion := ord(palabra2[indice]) - ord('A') + 1;
+      write(mejorAsi[mapLetra[posicion]]);
+    end;
+    writeln;
+    writeln('RESULTADO:');
+    for indice := 1 to largoRes do
+    begin
+      posicion := ord(palabraR[indice]) - ord('A') + 1;
+      write(mejorAsi[mapLetra[posicion]]);
+    end;
+    writeln;
+  end;
+  { ===== FIN PROGRAMA PRINCIPAL ===== }
+end.

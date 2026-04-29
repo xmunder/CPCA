@@ -1,0 +1,79 @@
+program pasoDeMensajes;
+	const 
+		MaxN = 2000;
+		MaxM = 20;
+
+	type 
+		Tvector = array[1..MaxN] of integer;
+		Tchannel = channel of integer;
+		Tchannels = array[1..MaxM] of Tchannel;
+
+	process type TP1(var v: Tvector; var inchannel: Tchannel; var outchannel: Tchannels; N, M: integer);
+	var 
+		i, min: integer;
+	begin
+		for i := 1 to N do
+		begin
+			readln(v[i]);
+			outchannel[((i - 1) mod M) + 1] ! v[i];
+		end;
+		inchannel ? min;
+		writeln('El minimo es: ', min);
+	end;
+
+	process type TP2(var inchannel, outchannel: Tchannel; N: integer);
+	var
+		i, min, temp: integer;
+	begin
+		inchannel ? min;
+		for i := 2 to N do
+		begin
+			inchannel ? temp;
+			if min > temp then
+				min := temp;
+		end;
+		outchannel ! min;
+	end;
+
+	process type TP3(var inchannel: Tchannels; var outchannel: Tchannel; M: integer);
+	var
+		i, min, temp: integer;
+	begin
+	inchannel[1] ? min;
+	for i := 2 to M do
+		begin
+			inchannel[i] ? temp;
+			if min > temp then
+			begin
+				min := temp;
+			end;
+		end;
+	outchannel ! min;
+	end;
+
+type 
+	VecTP2 = array[1..MaxM] of TP2;
+
+var
+	P1ChannelsOut, P2ChannelsOut: Tchannels;
+	MinChannel: Tchannel;
+	Pinicial: TP1;
+	Pminlocal: VecTP2;
+	Pminglobal: TP3;
+	data: Tvector;
+
+	N, M, i: integer;
+
+begin
+	readln(N);
+	readln(M);
+	cobegin
+		Pinicial(data, MinChannel, P1ChannelsOut, N, M);
+		for i := 1 to M do
+			if i <= (N mod M) then
+				Pminlocal[i](P1ChannelsOut[i], P2ChannelsOut[i], (N div M) + 1)
+			else
+				Pminlocal[i](P1ChannelsOut[i], P2ChannelsOut[i], N div M);
+		Pminglobal(P2ChannelsOut, MinChannel, M);
+	coend;
+end.

@@ -1,0 +1,107 @@
+program lab01a;
+
+const
+	NUMPAISES = 5;
+
+type
+	{ Arreglo de enteros para almacenar el numero de pasajeros por pais }
+	ArrDatos = array[1..NUMPAISES] of integer;
+
+var 
+	pasajeros, vuelos: ArrDatos;
+	resultado, vuelosTotales, i: integer;
+
+{ Funcion que calcula el MCD de dos numeros }
+function MCD(a, b: integer): integer;
+var
+  r: integer;
+begin
+  a := abs(a);
+  b := abs(b);
+
+  while b <> 0 do
+  begin
+    r := a mod b;
+    a := b;
+    b := r;
+  end;
+
+  MCD := a;
+end;
+
+{ Procedimiento para leer y validar entrada }
+procedure leerEntero(var valorFinal: integer);
+var
+  entrada: real;
+  esValido: boolean;
+begin
+  esValido := false;
+  
+  repeat
+    readln(entrada);
+    
+    { Validación: Mayor a cero Y que no tenga decimales }
+    if (entrada > 0) and (entrada = trunc(entrada)) then
+      begin
+        esValido := true;
+        valorFinal := trunc(entrada); { Convertimos el real a integer }
+      end
+    else
+      begin
+        writeln('ERROR: Debe ingresar un numero entero positivo.');
+        writeln('Ingrese un numero: ');
+      end;
+      
+  until esValido;
+end;
+
+begin
+  writeln('*  Sistema de Calculo de Vuelos  *');
+  writeln;
+  writeln('IMPORTANTE: Solo ingrese numeros enteros positivos');
+  writeln('Si ingresa texto o decimales, el programa terminara con error');
+  writeln;
+
+	{ Lectura de pasajeros por pais }
+	for i := 1 to 5 do
+  begin
+    case i of
+      1: writeln('Ingrese pasajeros para Belgica: ');
+      2: writeln('Ingrese pasajeros para Inglaterra: ');
+      3: writeln('Ingrese pasajeros para Noruega: ');
+      4: writeln('Ingrese pasajeros para Irlanda: ');
+      5: writeln('Ingrese pasajeros para Francia: ');
+    end;
+    leerEntero(pasajeros[i]);
+  end;
+
+	{ Calculo acumulado del MCD }
+  resultado := pasajeros[1];
+  for i := 2 to 5 do
+    resultado := MCD(resultado, pasajeros[i]);
+
+	{ Calculo de vuelos por pais y totales }
+  vuelosTotales := 0;
+  for i := 1 to 5 do
+  begin
+    vuelos[i] := pasajeros[i] div resultado;
+    vuelosTotales := vuelosTotales + vuelos[i];
+  end;
+
+	{ Impresion de resultados }
+	writeln;
+	writeln('Pasajeros por avion:', resultado);
+  writeln('Vuelos por pais:');
+  for i := 1 to 5 do
+  begin
+    case i of
+      1: write('  Belgica: ');
+      2: write('  Inglaterra: ');
+      3: write('  Noruega: ');
+      4: write('  Irlanda: ');
+      5: write('  Francia: ');
+    end;
+    writeln(vuelos[i]); { Imprime el valor numérico al lado del nombre }
+  end;
+	writeln('Vuelos totales: ', vuelosTotales);
+end.

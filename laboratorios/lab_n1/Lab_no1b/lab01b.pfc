@@ -1,0 +1,55 @@
+program lab01b;
+
+const
+  MAX = 2000;
+
+type
+  vector = array[1..MAX] of real;
+
+var
+  vector1, vector2: vector;
+  lenVector, i: integer;
+  resultado: real;
+
+begin
+  writeln('Ingrese la longitud del vector');
+  readln(lenVector);
+
+  if (lenVector < 1) or (lenVector > MAX) then
+  begin
+    writeln('Error: longitud debe estar entre 1 y ', MAX);
+  end
+  else
+  begin
+    resultado := 0.0;
+
+		{ lectura de valores del vector 1 }
+    writeln('Ingrese los valores del vector 1');
+    for i := 1 to lenVector do
+      readln(vector1[i]);
+
+		{ lectura de valores del vector 2 }
+    writeln('Ingrese los valores del vector 2');
+    for i := 1 to lenVector do
+      readln(vector2[i]);
+
+		{ impresion de valores del vector 1 }
+    writeln('Vector 1:');
+    for i := 1 to lenVector do
+      write(vector1[i], ' ');
+		writeln;
+		
+		{ impresion de valores del vector 2 }
+    writeln('Vector 2:');
+    for i := 1 to lenVector do
+      write(vector2[i], ' ');
+		writeln;
+		
+		{ calculo del producto punto }
+    for i := 1 to lenVector do
+      resultado := resultado + (vector1[i] * vector2[i]);
+		writeln;
+
+    writeln('Producto punto: ', resultado);
+  end;
+end.

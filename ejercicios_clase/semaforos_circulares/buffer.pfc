@@ -1,0 +1,72 @@
+program BufferCircular;
+
+const
+	N = 10; { Tamaño del buffer }
+
+type
+	Tbuffer = array[1..N] of integer;
+
+var
+	buffer: Tbuffer;
+	inidx, outidx: integer; { Índices compartidos }
+	mutex: semaphore;       { Exclusión mutua para el buffer e índices }
+	notfull: semaphore;     { Cuenta espacios libres }
+	notempty: semaphore;    { Cuenta datos disponibles }
+
+process type Tproductor;
+var 
+	data: integer;
+begin
+	data := 0; { Inicialización de dato local }
+	repeat
+		data := data + 1; { Simulación de producción de dato }
+		
+		wait(notfull);    { Espera si el buffer está lleno }
+		wait(mutex);      { Entrada a sección crítica }
+		
+		buffer[inidx] := data;
+		inidx := (inidx mod N) + 1; { Buffer circular correcto para base 1 }
+		
+		signal(mutex);    { Salida de sección crítica }
+		signal(notempty); { Avisa que hay un nuevo dato }
+forever;
+end;
+
+process type Tconsumidor;
+var
+	data: integer;
+begin
+	repeat
+		wait(notempty);   { Espera si el buffer está vacío }
+		wait(mutex);      { Entrada a sección crítica }
+		
+		data := buffer[outidx];
+		outidx := (outidx mod N) + 1; { Buffer circular }
+		
+		signal(mutex);    { Salida de sección crítica }
+		signal(notfull);  { Avisa que hay un espacio libre }
+		
+		writeln('Consumido: ', data); { Uso del dato fuera de la SC }
+forever;
+end;
+
+var 
+	producer: Tproductor;
+	consumer: Tconsumidor;
+
+begin
+	{ --- Fase Inicial Secuencial --- }
+	inidx := 1;
+	outidx := 1;
+	
+	{ Inicialización de semáforos (Solo el hilo principal puede hacerlo) }
+	initial(mutex, 1);    { Binario: 1 para exclusión mutua }
+	initial(notfull, N);  { Contando: Empieza con N espacios libres }
+	initial(notempty, 0); { Contando: Empieza con 0 datos disponibles }
+	
+	{ --- Activación de Procesos --- }
+	cobegin
+		producer;
+		consumer;
+	coend;
+end.

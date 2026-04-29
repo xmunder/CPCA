@@ -1,0 +1,82 @@
+program buffer;
+
+const
+	N = 10;
+
+type
+	Tbuffer = array[1..N] of integer;
+	Tsemaforos = array[1..N] of semaphore;
+
+var
+	buffer: Tbuffer; { shared }
+	semaph: Tsemaforos;
+	semaph2: semaphore;
+	notfull, notempty: semaphore;
+	inidx, outidx: integer; { shared }
+
+process type Tproductor;
+var 
+	data: integer;
+
+begin
+	repeat
+		wait(notfull);
+		
+		wait(semaph[inidx]);
+		wait(semaph2);
+		
+		buffer[inidx] := data;
+		
+		signal(semaph2);
+		signal(semaph[inidx]);
+		
+		wait(semaph2);
+		inidx := ((inidx + 1) mod N) + 1; { Buffer circular }
+		signal(semaph2);
+
+		signal(notempty);
+	forever;
+end;
+
+process type Tconsumidor;
+var
+	data: integer;
+
+begin
+	repeat
+		wait(notempty);
+	
+		wait(semaph[outidx]);
+		wait(semaph2);
+		
+		data := buffer[outidx];
+		
+		signal(semaph2);
+		signal(semaph[outidx]);
+		
+		wait(semaph2);
+		outidx := ((outidx + 1) mod N) + 1; { Buffer circular }
+		signal(semaph2);
+
+		signal(notfull);
+	forever;
+end;
+
+var 
+	producer: Tproductor;
+	consumer: Tconsumidor;
+
+begin
+	inidx := 1;
+	outidx := 1;
+	initial(semaph[1], 1);
+	initial(semaph2, 1);
+	initial(notempty, 0);
+	initial(notfull, N);
+	
+	cobegin
+		producer;
+		consumer;
+	coend;
+
+end.

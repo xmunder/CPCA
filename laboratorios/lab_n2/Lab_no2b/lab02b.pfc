@@ -1,0 +1,59 @@
+program lab02b;
+
+const
+	MAXN = 2000; { límite máximo de elementos }
+	MAXM = 200;  { límite máximo de procesos }
+
+type
+	Tvector = array[1..MAXN] of real;
+	Tresult = array[1..MAXM] of real;
+
+	{ Definición de mi computación }
+	process type Tproducto(var v1, v2: Tvector; inicio, fin: integer; var res: real);
+	var
+		i: integer;
+	begin
+		res := 0;
+		for i := inicio to fin do
+			res := res + (v1[i] * v2[i])
+	end;
+
+type Tprocess = array[1..MaxM] of Tproducto;
+
+var 
+	vector1, vector2: Tvector;
+	processes: Tprocess;
+	resultado: Tresult;
+	i, nValue, mValue: integer;
+	resultadoFinal: real;
+
+procedure readData(var v: Tvector; n: integer);
+var
+	i: integer;
+begin
+	for i := 1 to n do
+		readln(v[i]);
+end;
+
+procedure sumResults(var res: Tresult; m: integer; var total: real);
+var
+	i: integer;
+begin
+	total := 0;
+	for i := 1 to m do
+		total := total + res[i];
+end;
+
+begin
+	readln(nValue);
+	readln(mValue);
+	writeln('DEBUG: N = ', nValue, ', M = ', mValue);
+	readData(vector1, nValue);
+	readData(vector2, nValue);
+	cobegin
+		for i := 1 to mValue do
+			processes[i](vector1, vector2, (i - 1) * (nValue div mValue) + 1, i * (nValue div mValue), resultado[i]);
+	end;
+	sumResults(resultado, mValue, resultadoFinal);
+	writeln('El producto es: ', resultadoFinal);
+end.
