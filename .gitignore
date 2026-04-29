@@ -1,0 +1,57 @@
+# Pascal-FC outputs
+*.lis
+*.pmd
+*.o
+*.res
+
+# Pascal-FC compiler build artifacts
+pascal_fc/pfccomp
+pascal_fc/pint
+pascal_fc/objfile
+pascal_fc/listing
+
+# Academic work folders:
+# ignore everything by default, keep only source/docs/data we care about
+ejercicios_clase/**
+laboratorios/**
+parciales/**
+
+!ejercicios_clase/**/
+!laboratorios/**/
+!parciales/**/
+
+!ejercicios_clase/**/*.pfc
+!ejercicios_clase/**/*.txt
+!ejercicios_clase/**/*.py
+!ejercicios_clase/**/*.md
+!ejercicios_clase/**/.gitignore
+
+!laboratorios/**/*.pfc
+!laboratorios/**/*.txt
+!laboratorios/**/*.md
+!laboratorios/**/*.py
+!laboratorios/**/*.sh
+!laboratorios/**/*.go
+!laboratorios/**/*.java
+!laboratorios/**/*.bin
+!laboratorios/**/go.mod
+!laboratorios/**/go.sum
+!laboratorios/**/.gitignore
+
+!parciales/**/*.pfc
+!parciales/**/*.pdf
+!parciales/**/*.md
+!parciales/**/.gitignore
+
+# Generated benchmark/result artifacts
+*.csv
+*.png
+
+# Local environments and build directories
+.venv/
+out/
+.ruff_cache/
+
+# Local agent files
+skills/
+AGENTS.md
