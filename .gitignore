@@ -33,7 +33,6 @@ parciales/**
 !laboratorios/**/*.sh
 !laboratorios/**/*.go
 !laboratorios/**/*.java
-!laboratorios/**/*.bin
 !laboratorios/**/go.mod
 !laboratorios/**/go.sum
 !laboratorios/**/.gitignore
